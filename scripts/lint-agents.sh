@@ -10,6 +10,12 @@
 
 set -euo pipefail
 
+# --- Paths ---
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# --- Utilities ---
+source "$SCRIPT_DIR/utils.sh"
+
 AGENT_DIRS=(
   design
   engineering
@@ -37,7 +43,7 @@ lint_file() {
   local first_line
   first_line=$(head -1 "$file")
   if [[ "$first_line" != "---" ]]; then
-    echo "ERROR $file: missing frontmatter opening ---"
+    error "$file: missing frontmatter opening ---"
     errors=$((errors + 1))
     return
   fi
@@ -47,7 +53,7 @@ lint_file() {
   frontmatter=$(awk 'NR==1{next} /^---$/{exit} {print}' "$file")
 
   if [[ -z "$frontmatter" ]]; then
-    echo "ERROR $file: empty or malformed frontmatter"
+    error "$file: empty or malformed frontmatter"
     errors=$((errors + 1))
     return
   fi
@@ -55,7 +61,7 @@ lint_file() {
   # 2. Check required frontmatter fields
   for field in "${REQUIRED_FRONTMATTER[@]}"; do
     if ! echo "$frontmatter" | grep -qE "^${field}:"; then
-      echo "ERROR $file: missing frontmatter field '${field}'"
+      error "$file: missing frontmatter field '${field}'"
       errors=$((errors + 1))
     fi
   done
@@ -66,14 +72,14 @@ lint_file() {
 
   for section in "${RECOMMENDED_SECTIONS[@]}"; do
     if ! echo "$body" | grep -qi "$section"; then
-      echo "WARN  $file: missing recommended section '${section}'"
+      warn "$file: missing recommended section '${section}'"
       warnings=$((warnings + 1))
     fi
   done
 
   # 4. Check file has meaningful content
   if [[ $(echo "$body" | wc -w) -lt 50 ]]; then
-    echo "WARN  $file: body seems very short (< 50 words)"
+    warn "$file: body seems very short (< 50 words)"
     warnings=$((warnings + 1))
   fi
 }
@@ -93,24 +99,23 @@ else
 fi
 
 if [[ ${#files[@]} -eq 0 ]]; then
-  echo "No agent files found."
+  error "No agent files found."
   exit 1
 fi
 
-echo "Linting ${#files[@]} agent files..."
-echo ""
+header "Linting ${#files[@]} agent files..."
 
 for file in "${files[@]}"; do
   lint_file "$file"
 done
 
 echo ""
-echo "Results: ${errors} error(s), ${warnings} warning(s) in ${#files[@]} files."
+info "Results: ${errors} error(s), ${warnings} warning(s) in ${#files[@]} files."
 
 if [[ $errors -gt 0 ]]; then
-  echo "FAILED: fix the errors above before merging."
+  error "FAILED: fix the errors above before merging."
   exit 1
 else
-  echo "PASSED"
+  info "PASSED"
   exit 0
 fi

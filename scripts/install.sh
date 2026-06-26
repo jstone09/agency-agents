@@ -36,39 +36,15 @@
 set -euo pipefail
 
 # ---------------------------------------------------------------------------
-# Colours -- only when stdout supports color
+# Paths
 # ---------------------------------------------------------------------------
-if [[ -t 1 && -z "${NO_COLOR:-}" && "${TERM:-}" != "dumb" ]]; then
-  C_GREEN=$'\033[0;32m'
-  C_YELLOW=$'\033[1;33m'
-  C_RED=$'\033[0;31m'
-  C_CYAN=$'\033[0;36m'
-  C_BOLD=$'\033[1m'
-  C_DIM=$'\033[2m'
-  C_RESET=$'\033[0m'
-else
-  C_GREEN=''; C_YELLOW=''; C_RED=''; C_CYAN=''; C_BOLD=''; C_DIM=''; C_RESET=''
-fi
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-ok()     { printf "${C_GREEN}[OK]${C_RESET}  %s\n" "$*"; }
-warn()   { printf "${C_YELLOW}[!!]${C_RESET}  %s\n" "$*"; }
-err()    { printf "${C_RED}[ERR]${C_RESET} %s\n" "$*" >&2; }
-header() { printf "\n${C_BOLD}%s${C_RESET}\n" "$*"; }
-dim()    { printf "${C_DIM}%s${C_RESET}\n" "$*"; }
-
-# Progress bar: [=======>    ] 3/8 (tqdm-style)
-progress_bar() {
-  local current="$1" total="$2" width="${3:-20}" i filled empty
-  (( total > 0 )) || return
-  filled=$(( width * current / total ))
-  empty=$(( width - filled ))
-  printf "\r  ["
-  for (( i=0; i<filled; i++ )); do printf "="; done
-  if (( filled < width )); then printf ">"; (( empty-- )); fi
-  for (( i=0; i<empty; i++ )); do printf " "; done
-  printf "] %s/%s" "$current" "$total"
-  [[ -t 1 ]] || printf "\n"
-}
+# ---------------------------------------------------------------------------
+# Utilities
+# ---------------------------------------------------------------------------
+source "$SCRIPT_DIR/utils.sh"
 
 # ---------------------------------------------------------------------------
 # Box drawing -- pure ASCII, fixed 52-char wide
@@ -80,9 +56,6 @@ BOX_INNER=48   # chars between the two | walls
 box_top() { printf "  +"; printf '%0.s-' $(seq 1 $BOX_INNER); printf "+\n"; }
 box_bot() { box_top; }
 box_sep() { printf "  |"; printf '%0.s-' $(seq 1 $BOX_INNER); printf "|\n"; }
-strip_ansi() {
-  awk '{ gsub(/\033\[[0-9;]*m/, ""); print }' <<< "$1"
-}
 box_row() {
   # Strip ANSI escapes when measuring visible length
   local raw="$1"
@@ -94,11 +67,6 @@ box_row() {
 }
 box_blank() { printf "  |%*s|\n" $BOX_INNER ''; }
 
-# ---------------------------------------------------------------------------
-# Paths
-# ---------------------------------------------------------------------------
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 INTEGRATIONS="$REPO_ROOT/integrations"
 
 ALL_TOOLS=(claude-code copilot antigravity gemini-cli opencode openclaw cursor aider windsurf qwen)
@@ -111,20 +79,12 @@ usage() {
   exit 0
 }
 
-# Default parallel job count (nproc on Linux; sysctl on macOS when nproc missing)
-parallel_jobs_default() {
-  local n
-  n=$(nproc 2>/dev/null) && [[ -n "$n" ]] && echo "$n" && return
-  n=$(sysctl -n hw.ncpu 2>/dev/null) && [[ -n "$n" ]] && echo "$n" && return
-  echo 4
-}
-
 # ---------------------------------------------------------------------------
 # Preflight
 # ---------------------------------------------------------------------------
 check_integrations() {
   if [[ ! -d "$INTEGRATIONS" ]]; then
-    err "integrations/ not found. Run ./scripts/convert.sh first."
+    error "integrations/ not found. Run ./scripts/convert.sh first."
     exit 1
   fi
 }
@@ -196,10 +156,10 @@ interactive_select() {
     # --- header ---
     printf "\n"
     box_top
-    box_row "${C_BOLD}  The Agency -- Tool Installer${C_RESET}"
+    box_row "${BOLD}  The Agency -- Tool Installer${RESET}"
     box_bot
     printf "\n"
-    printf "  ${C_DIM}System scan:  [*] = detected on this machine${C_RESET}\n"
+    printf "  ${DIM}System scan:  [*] = detected on this machine${RESET}\n"
     printf "\n"
 
     # --- tool rows ---
@@ -210,15 +170,15 @@ interactive_select() {
       label="$(tool_label "$t")"
       local dot
       if [[ "${detected_map[$i]}" == "1" ]]; then
-        dot="${C_GREEN}[*]${C_RESET}"
+        dot="${GREEN}[*]${RESET}"
       else
-        dot="${C_DIM}[ ]${C_RESET}"
+        dot="${DIM}[ ]${RESET}"
       fi
       local chk
       if [[ "${selected[$i]}" == "1" ]]; then
-        chk="${C_GREEN}[x]${C_RESET}"
+        chk="${GREEN}[x]${RESET}"
       else
-        chk="${C_DIM}[ ]${C_RESET}"
+        chk="${DIM}[ ]${RESET}"
       fi
       printf "  %s  %s)  %s  %s\n" "$chk" "$num" "$dot" "$label"
       (( i++ )) || true
@@ -227,15 +187,15 @@ interactive_select() {
     # --- controls ---
     printf "\n"
     printf "  ------------------------------------------------\n"
-    printf "  ${C_CYAN}[1-%s]${C_RESET} toggle   ${C_CYAN}[a]${C_RESET} all   ${C_CYAN}[n]${C_RESET} none   ${C_CYAN}[d]${C_RESET} detected\n" "${#ALL_TOOLS[@]}"
-    printf "  ${C_GREEN}[Enter]${C_RESET} install   ${C_RED}[q]${C_RESET} quit\n"
+    printf "  ${CYAN}[1-%s]${RESET} toggle   ${CYAN}[a]${RESET} all   ${CYAN}[n]${RESET} none   ${CYAN}[d]${RESET} detected\n" "${#ALL_TOOLS[@]}"
+    printf "  ${GREEN}[Enter]${RESET} install   ${RED}[q]${RESET} quit\n"
     printf "\n"
     printf "  >> "
     read -r input </dev/tty
 
     case "$input" in
       q|Q)
-        printf "\n"; ok "Aborted."; exit 0 ;;
+        printf "\n"; info "Aborted."; exit 0 ;;
       a|A)
         for (( j=0; j<${#ALL_TOOLS[@]}; j++ )); do selected[$j]=1; done ;;
       n|N)
@@ -249,7 +209,7 @@ interactive_select() {
         if $any; then
           break
         else
-          printf "  ${C_YELLOW}Nothing selected -- pick a tool or press q to quit.${C_RESET}\n"
+          printf "  ${YELLOW}Nothing selected -- pick a tool or press q to quit.${RESET}\n"
           sleep 1
         fi ;;
       *)
@@ -269,7 +229,7 @@ interactive_select() {
           fi
         done
         if ! $toggled; then
-          printf "  ${C_RED}Invalid. Enter a number 1-%s, or a command.${C_RESET}\n" "${#ALL_TOOLS[@]}"
+          printf "  ${RED}Invalid. Enter a number 1-%s, or a command.${RESET}\n" "${#ALL_TOOLS[@]}"
           sleep 1
         fi ;;
     esac
@@ -308,7 +268,7 @@ install_claude_code() {
       (( count++ )) || true
     done < <(find "$REPO_ROOT/$dir" -name "*.md" -type f -print0)
   done
-  ok "Claude Code: $count agents -> $dest"
+  info "Claude Code: $count agents -> $dest"
 }
 
 install_copilot() {
@@ -328,15 +288,15 @@ install_copilot() {
       (( count++ )) || true
     done < <(find "$REPO_ROOT/$dir" -name "*.md" -type f -print0)
   done
-  ok "Copilot: $count agents -> $dest_github"
-  ok "Copilot: $count agents -> $dest_copilot"
+  info "Copilot: $count agents -> $dest_github"
+  info "Copilot: $count agents -> $dest_copilot"
 }
 
 install_antigravity() {
   local src="$INTEGRATIONS/antigravity"
   local dest="${HOME}/.gemini/antigravity/skills"
   local count=0
-  [[ -d "$src" ]] || { err "integrations/antigravity missing. Run convert.sh first."; return 1; }
+  [[ -d "$src" ]] || { error "integrations/antigravity missing. Run convert.sh first."; return 1; }
   mkdir -p "$dest"
   local d
   while IFS= read -r -d '' d; do
@@ -345,7 +305,7 @@ install_antigravity() {
     cp "$d/SKILL.md" "$dest/$name/SKILL.md"
     (( count++ )) || true
   done < <(find "$src" -mindepth 1 -maxdepth 1 -type d -print0)
-  ok "Antigravity: $count skills -> $dest"
+  info "Antigravity: $count skills -> $dest"
 }
 
 install_gemini_cli() {
@@ -354,9 +314,9 @@ install_gemini_cli() {
   local count=0
   local manifest="$src/gemini-extension.json"
   local skills_dir="$src/skills"
-  [[ -d "$src" ]] || { err "integrations/gemini-cli missing. Run ./scripts/convert.sh --tool gemini-cli first."; return 1; }
-  [[ -f "$manifest" ]] || { err "integrations/gemini-cli/gemini-extension.json missing. Run ./scripts/convert.sh --tool gemini-cli first."; return 1; }
-  [[ -d "$skills_dir" ]] || { err "integrations/gemini-cli/skills missing. Run ./scripts/convert.sh --tool gemini-cli first."; return 1; }
+  [[ -d "$src" ]] || { error "integrations/gemini-cli missing. Run ./scripts/convert.sh --tool gemini-cli first."; return 1; }
+  [[ -f "$manifest" ]] || { error "integrations/gemini-cli/gemini-extension.json missing. Run ./scripts/convert.sh --tool gemini-cli first."; return 1; }
+  [[ -d "$skills_dir" ]] || { error "integrations/gemini-cli/skills missing. Run ./scripts/convert.sh --tool gemini-cli first."; return 1; }
   mkdir -p "$dest/skills"
   cp "$manifest" "$dest/gemini-extension.json"
   local d
@@ -366,20 +326,20 @@ install_gemini_cli() {
     cp "$d/SKILL.md" "$dest/skills/$name/SKILL.md"
     (( count++ )) || true
   done < <(find "$skills_dir" -mindepth 1 -maxdepth 1 -type d -print0)
-  ok "Gemini CLI: $count skills -> $dest"
+  info "Gemini CLI: $count skills -> $dest"
 }
 
 install_opencode() {
   local src="$INTEGRATIONS/opencode/agents"
   local dest="${PWD}/.opencode/agents"
   local count=0
-  [[ -d "$src" ]] || { err "integrations/opencode missing. Run convert.sh first."; return 1; }
+  [[ -d "$src" ]] || { error "integrations/opencode missing. Run convert.sh first."; return 1; }
   mkdir -p "$dest"
   local f
   while IFS= read -r -d '' f; do
     cp "$f" "$dest/"; (( count++ )) || true
   done < <(find "$src" -maxdepth 1 -name "*.md" -print0)
-  ok "OpenCode: $count agents -> $dest"
+  info "OpenCode: $count agents -> $dest"
   warn "OpenCode: project-scoped. Run from your project root to install there."
 }
 
@@ -387,7 +347,7 @@ install_openclaw() {
   local src="$INTEGRATIONS/openclaw"
   local dest="${HOME}/.openclaw/agency-agents"
   local count=0
-  [[ -d "$src" ]] || { err "integrations/openclaw missing. Run convert.sh first."; return 1; }
+  [[ -d "$src" ]] || { error "integrations/openclaw missing. Run convert.sh first."; return 1; }
   mkdir -p "$dest"
   local d
   while IFS= read -r -d '' d; do
@@ -402,7 +362,7 @@ install_openclaw() {
     fi
     (( count++ )) || true
   done < <(find "$src" -mindepth 1 -maxdepth 1 -type d -print0)
-  ok "OpenClaw: $count workspaces -> $dest"
+  info "OpenClaw: $count workspaces -> $dest"
   if command -v openclaw >/dev/null 2>&1; then
     warn "OpenClaw: run 'openclaw gateway restart' to activate new agents"
   fi
@@ -412,39 +372,39 @@ install_cursor() {
   local src="$INTEGRATIONS/cursor/rules"
   local dest="${PWD}/.cursor/rules"
   local count=0
-  [[ -d "$src" ]] || { err "integrations/cursor missing. Run convert.sh first."; return 1; }
+  [[ -d "$src" ]] || { error "integrations/cursor missing. Run convert.sh first."; return 1; }
   mkdir -p "$dest"
   local f
   while IFS= read -r -d '' f; do
     cp "$f" "$dest/"; (( count++ )) || true
   done < <(find "$src" -maxdepth 1 -name "*.mdc" -print0)
-  ok "Cursor: $count rules -> $dest"
+  info "Cursor: $count rules -> $dest"
   warn "Cursor: project-scoped. Run from your project root to install there."
 }
 
 install_aider() {
   local src="$INTEGRATIONS/aider/CONVENTIONS.md"
   local dest="${PWD}/CONVENTIONS.md"
-  [[ -f "$src" ]] || { err "integrations/aider/CONVENTIONS.md missing. Run convert.sh first."; return 1; }
+  [[ -f "$src" ]] || { error "integrations/aider/CONVENTIONS.md missing. Run convert.sh first."; return 1; }
   if [[ -f "$dest" ]]; then
     warn "Aider: CONVENTIONS.md already exists at $dest (remove to reinstall)."
     return 0
   fi
   cp "$src" "$dest"
-  ok "Aider: installed -> $dest"
+  info "Aider: installed -> $dest"
   warn "Aider: project-scoped. Run from your project root to install there."
 }
 
 install_windsurf() {
   local src="$INTEGRATIONS/windsurf/.windsurfrules"
   local dest="${PWD}/.windsurfrules"
-  [[ -f "$src" ]] || { err "integrations/windsurf/.windsurfrules missing. Run convert.sh first."; return 1; }
+  [[ -f "$src" ]] || { error "integrations/windsurf/.windsurfrules missing. Run convert.sh first."; return 1; }
   if [[ -f "$dest" ]]; then
     warn "Windsurf: .windsurfrules already exists at $dest (remove to reinstall)."
     return 0
   fi
   cp "$src" "$dest"
-  ok "Windsurf: installed -> $dest"
+  info "Windsurf: installed -> $dest"
   warn "Windsurf: project-scoped. Run from your project root to install there."
 }
 
@@ -453,7 +413,7 @@ install_qwen() {
   local dest="${PWD}/.qwen/agents"
   local count=0
 
-  [[ -d "$src" ]] || { err "integrations/qwen missing. Run convert.sh first."; return 1; }
+  [[ -d "$src" ]] || { error "integrations/qwen missing. Run convert.sh first."; return 1; }
 
   mkdir -p "$dest"
 
@@ -463,7 +423,7 @@ install_qwen() {
     (( count++ )) || true
   done < <(find "$src" -maxdepth 1 -name "*.md" -print0)
 
-  ok "Qwen Code: installed $count agents to $dest"
+  info "Qwen Code: installed $count agents to $dest"
   warn "Qwen Code: project-scoped. Run from your project root to install there."
   warn "Tip: Run '/agents manage' in Qwen Code to refresh, or restart session"
 }
@@ -501,7 +461,7 @@ main() {
       --parallel)        use_parallel=true; shift ;;
       --jobs)            parallel_jobs="${2:?'--jobs requires a value'}"; shift 2 ;;
       --help|-h)         usage ;;
-      *)                 err "Unknown option: $1"; usage ;;
+      *)                 error "Unknown option: $1"; usage ;;
     esac
   done
 
@@ -512,7 +472,7 @@ main() {
     local valid=false t
     for t in "${ALL_TOOLS[@]}"; do [[ "$t" == "$tool" ]] && valid=true && break; done
     if ! $valid; then
-      err "Unknown tool '$tool'. Valid: ${ALL_TOOLS[*]}"
+      error "Unknown tool '$tool'. Valid: ${ALL_TOOLS[*]}"
       exit 1
     fi
   fi
@@ -541,9 +501,9 @@ main() {
     for t in "${ALL_TOOLS[@]}"; do
       if is_detected "$t" 2>/dev/null; then
         SELECTED_TOOLS+=("$t")
-        printf "  ${C_GREEN}[*]${C_RESET}  %s  ${C_DIM}detected${C_RESET}\n" "$(tool_label "$t")"
+        printf "  ${GREEN}[*]${RESET}  %s  ${DIM}detected${RESET}\n" "$(tool_label "$t")"
       else
-        printf "  ${C_DIM}[ ]  %s  not found${C_RESET}\n" "$(tool_label "$t")"
+        printf "  ${DIM}[ ]  %s  not found${RESET}\n" "$(tool_label "$t")"
       fi
     done
   fi
@@ -572,7 +532,7 @@ main() {
   local n_selected=${#SELECTED_TOOLS[@]}
   printf "  Installing: %s\n" "${SELECTED_TOOLS[*]}"
   if $use_parallel; then
-    ok "Installing $n_selected tools in parallel (output buffered per tool)."
+    info "Installing $n_selected tools in parallel (output buffered per tool)."
   fi
   printf "\n"
 
@@ -593,7 +553,7 @@ main() {
       (( i++ )) || true
       progress_bar "$i" "$n_selected"
       printf "\n"
-      printf "  ${C_DIM}[%s/%s]${C_RESET} %s\n" "$i" "$n_selected" "$t"
+      printf "  ${DIM}[%s/%s]${RESET} %s\n" "$i" "$n_selected" "$t"
       install_tool "$t"
       (( installed++ )) || true
     done
@@ -603,7 +563,7 @@ main() {
   local msg="  Done!  Installed $installed tool(s)."
   printf "\n"
   box_top
-  box_row "${C_GREEN}${C_BOLD}${msg}${C_RESET}"
+  box_row "${GREEN}${BOLD}${msg}${RESET}"
   box_bot
   printf "\n"
   dim "  Run ./scripts/convert.sh to regenerate after adding or editing agents."

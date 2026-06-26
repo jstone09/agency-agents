@@ -28,35 +28,12 @@
 
 set -euo pipefail
 
-# --- Colour helpers ---
-if [[ -t 1 && -z "${NO_COLOR:-}" && "${TERM:-}" != "dumb" ]]; then
-  GREEN=$'\033[0;32m'; YELLOW=$'\033[1;33m'; RED=$'\033[0;31m'; BOLD=$'\033[1m'; RESET=$'\033[0m'
-else
-  GREEN=''; YELLOW=''; RED=''; BOLD=''; RESET=''
-fi
-
-info()    { printf "${GREEN}[OK]${RESET}  %s\n" "$*"; }
-warn()    { printf "${YELLOW}[!!]${RESET}  %s\n" "$*"; }
-error()   { printf "${RED}[ERR]${RESET} %s\n" "$*" >&2; }
-header()  { echo -e "\n${BOLD}$*${RESET}"; }
-
-# Progress bar: [=======>    ] 3/8 (tqdm-style)
-progress_bar() {
-  local current="$1" total="$2" width="${3:-20}" i filled empty
-  (( total > 0 )) || return
-  filled=$(( width * current / total ))
-  empty=$(( width - filled ))
-  printf "\r  ["
-  for (( i=0; i<filled; i++ )); do printf "="; done
-  if (( filled < width )); then printf ">"; (( empty-- )); fi
-  for (( i=0; i<empty; i++ )); do printf " "; done
-  printf "] %s/%s" "$current" "$total"
-  [[ -t 1 ]] || printf "\n"
-}
-
 # --- Paths ---
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+
+# --- Utilities ---
+source "$SCRIPT_DIR/utils.sh"
 OUT_DIR="$REPO_ROOT/integrations"
 TODAY="$(date +%Y-%m-%d)"
 
@@ -71,13 +48,6 @@ usage() {
   exit 0
 }
 
-# Default parallel job count (nproc on Linux; sysctl on macOS when nproc missing)
-parallel_jobs_default() {
-  local n
-  n=$(nproc 2>/dev/null) && [[ -n "$n" ]] && echo "$n" && return
-  n=$(sysctl -n hw.ncpu 2>/dev/null) && [[ -n "$n" ]] && echo "$n" && return
-  echo 4
-}
 
 # --- Frontmatter helpers ---
 
