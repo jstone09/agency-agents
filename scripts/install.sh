@@ -302,7 +302,7 @@ install_claude_code() {
               testing support spatial-computing specialized; do
     [[ -d "$REPO_ROOT/$dir" ]] || continue
     while IFS= read -r -d '' f; do
-      first_line="$(head -1 "$f")"
+      IFS= read -r first_line < "$f"
       [[ "$first_line" == "---" ]] || continue
       cp "$f" "$dest/"
       (( count++ )) || true
@@ -321,7 +321,7 @@ install_copilot() {
               testing support spatial-computing specialized; do
     [[ -d "$REPO_ROOT/$dir" ]] || continue
     while IFS= read -r -d '' f; do
-      first_line="$(head -1 "$f")"
+      IFS= read -r first_line < "$f"
       [[ "$first_line" == "---" ]] || continue
       cp "$f" "$dest_github/"
       cp "$f" "$dest_copilot/"

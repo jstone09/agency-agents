@@ -35,7 +35,7 @@ lint_file() {
 
   # 1. Check frontmatter delimiters
   local first_line
-  first_line=$(head -1 "$file")
+  IFS= read -r first_line < "$file"
   if [[ "$first_line" != "---" ]]; then
     echo "ERROR $file: missing frontmatter opening ---"
     errors=$((errors + 1))

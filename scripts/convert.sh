@@ -456,7 +456,7 @@ run_conversions() {
     while IFS= read -r -d '' file; do
       # Skip files without frontmatter (non-agent docs like QUICKSTART.md)
       local first_line
-      first_line="$(head -1 "$file")"
+      IFS= read -r first_line < "$file"
       [[ "$first_line" == "---" ]] || continue
 
       local name
