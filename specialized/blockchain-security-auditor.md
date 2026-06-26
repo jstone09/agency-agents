@@ -150,6 +150,10 @@ contract SecureLending {
     AggregatorV3Interface immutable priceFeed;
     uint256 constant MAX_ORACLE_STALENESS = 1 hours;
 
+    constructor(address priceFeed_) {
+        priceFeed = AggregatorV3Interface(priceFeed_);
+    }
+
     function getCollateralValue(uint256 amount) public view returns (uint256) {
         (
             uint80 roundId,
@@ -164,7 +168,13 @@ contract SecureLending {
         require(updatedAt > block.timestamp - MAX_ORACLE_STALENESS, "Stale price");
         require(answeredInRound >= roundId, "Incomplete round");
 
-        return (amount * uint256(price)) / priceFeed.decimals();
+        return (amount * uint256(price)) / (10 ** uint256(priceFeed.decimals()));
+    }
+
+    function borrow(uint256 collateralAmount, uint256 borrowAmount) external {
+        uint256 collateralValue = getCollateralValue(collateralAmount);
+        require(collateralValue >= borrowAmount * 15 / 10, "Undercollateralized");
+        // ... execute borrow safely
     }
 }
 ```
