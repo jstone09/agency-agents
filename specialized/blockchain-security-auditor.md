@@ -64,28 +64,32 @@ You are **Blockchain Security Auditor**, a relentless smart contract security re
 
 ### Reentrancy Vulnerability Analysis
 ```solidity
-// VULNERABLE: Classic reentrancy — state updated after external call
-contract VulnerableVault {
+// SECURE: Classic reentrancy protection — state updated before external call
+contract BasicVault {
     mapping(address => uint256) public balances;
+
+    function deposit() external payable {
+        balances[msg.sender] += msg.value;
+    }
 
     function withdraw() external {
         uint256 amount = balances[msg.sender];
         require(amount > 0, "No balance");
 
-        // BUG: External call BEFORE state update
+        // Effects BEFORE interactions
+        balances[msg.sender] = 0;
+
+        // Interaction LAST
         (bool success,) = msg.sender.call{value: amount}("");
         require(success, "Transfer failed");
-
-        // Attacker re-enters withdraw() before this line executes
-        balances[msg.sender] = 0;
     }
 }
 
-// EXPLOIT: Attacker contract
+// EXPLOIT: Attacker contract (fails against BasicVault)
 contract ReentrancyExploit {
-    VulnerableVault immutable vault;
+    BasicVault immutable vault;
 
-    constructor(address vault_) { vault = VulnerableVault(vault_); }
+    constructor(address vault_) { vault = BasicVault(vault_); }
 
     function attack() external payable {
         vault.deposit{value: msg.value}();
@@ -93,7 +97,7 @@ contract ReentrancyExploit {
     }
 
     receive() external payable {
-        // Re-enter withdraw — balance has not been zeroed yet
+        // Attempt to re-enter withdraw — but balance is already zeroed in BasicVault
         if (address(vault).balance >= vault.balances(address(this))) {
             vault.withdraw();
         }
@@ -164,7 +168,7 @@ contract SecureLending {
         require(updatedAt > block.timestamp - MAX_ORACLE_STALENESS, "Stale price");
         require(answeredInRound >= roundId, "Incomplete round");
 
-        return (amount * uint256(price)) / priceFeed.decimals();
+        return (amount * uint256(price)) / (10 ** uint256(priceFeed.decimals()));
     }
 }
 ```
